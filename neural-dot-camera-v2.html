@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Neural Dot Image Camera v2</title>
+<style>
+  :root {
+    --bg: #0d1117;
+    --panel: #151b23;
+    --panel2: #0f1620;
+    --text: #e6edf3;
+    --muted: #9aa7b2;
+    --accent: #b8e4ff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background:
+      radial-gradient(circle at 18% 0%, rgba(184,228,255,.16), transparent 32%),
+      radial-gradient(circle at 92% 16%, rgba(165,120,255,.10), transparent 24%),
+      var(--bg);
+    color: var(--text);
+    font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  header {
+    max-width: 1340px;
+    margin: 0 auto;
+    padding: 24px 24px 10px;
+  }
+  h1 {
+    margin: 0 0 8px;
+    font-size: clamp(22px, 3vw, 38px);
+    letter-spacing: -.04em;
+  }
+  p { margin: 0; color: var(--muted); line-height: 1.5; }
+  main {
+    max-width: 1340px;
+    margin: 0 auto;
+    padding: 12px 24px 28px;
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 18px;
+  }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  .panel {
+    background: rgba(21,27,35,.88);
+    border: 1px solid rgba(255,255,255,.08);
+    border-radius: 20px;
+    box-shadow: 0 20px 70px rgba(0,0,0,.28);
+    backdrop-filter: blur(12px);
+  }
+  .controls { padding: 18px; align-self: start; }
+  .preview { padding: 16px; min-height: 560px; display: flex; flex-direction: column; gap: 12px; }
+  .section { border-top: 1px solid rgba(255,255,255,.08); padding-top: 16px; margin-top: 16px; }
+  .section:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+  .section-title {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .12em;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  button, .file-label, a.download {
+    appearance: none;
+    border: 1px solid rgba(255,255,255,.12);
+    background: var(--panel2);
+    color: var(--text);
+    padding: 10px 12px;
+    border-radius: 12px;
+    font-weight: 650;
+    cursor: pointer;
+    text-decoration: none;
+    line-height: 1;
+    transition: transform .08s ease, border-color .12s ease, background .12s ease;
+  }
+  button:hover, .file-label:hover, a.download:hover {
+    border-color: rgba(184,228,255,.6);
+    background: #172232;
+  }
+  button:active, .file-label:active, a.download:active { transform: translateY(1px); }
+  button.primary {
+    background: linear-gradient(180deg, rgba(184,228,255,.22), rgba(184,228,255,.08));
+    border-color: rgba(184,228,255,.5);
+  }
+  button:disabled, a.download[aria-disabled="true"] {
+    opacity: .48;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+  input[type="file"] { display: none; }
+  .control {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 10px;
+    align-items: center;
+    margin: 12px 0;
+  }
+  .control label { font-size: 14px; color: #ced7df; }
+  .value {
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    min-width: 52px;
+    text-align: right;
+  }
+  input[type="range"] {
+    grid-column: 1 / -1;
+    width: 100%;
+    accent-color: var(--accent);
+  }
+  input[type="color"] {
+    width: 44px;
+    height: 32px;
+    border: 1px solid rgba(255,255,255,.15);
+    border-radius: 9px;
+    background: transparent;
+    padding: 2px;
+  }
+  select {
+    width: 100%;
+    background: var(--panel2);
+    color: var(--text);
+    border: 1px solid rgba(255,255,255,.12);
+    border-radius: 12px;
+    padding: 9px 10px;
+  }
+  .checkbox {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: 10px 0;
+    color: #ced7df;
+    font-size: 14px;
+  }
+  .checkbox input { accent-color: var(--accent); }
+  .canvas-wrap {
+    flex: 1;
+    min-height: 420px;
+    border-radius: 16px;
+    overflow: hidden;
+    background:
+      linear-gradient(45deg, rgba(255,255,255,.03) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(255,255,255,.03) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(255,255,255,.03) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(255,255,255,.03) 75%);
+    background-size: 24px 24px;
+    background-position: 0 0, 0 12px, 12px -12px, -12px 0px;
+    display: grid;
+    place-items: center;
+  }
+  canvas#output {
+    max-width: 100%;
+    max-height: 76vh;
+    width: auto;
+    height: auto;
+    display: block;
+  }
+  video, canvas#source { display: none; }
+  .status {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: 13px;
+    min-height: 28px;
+  }
+  .pill {
+    border: 1px solid rgba(255,255,255,.1);
+    background: rgba(0,0,0,.18);
+    border-radius: 999px;
+    padding: 6px 10px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hint { margin-top: 10px; font-size: 12px; color: var(--muted); }
+  .mini { font-size: 12px; color: var(--muted); line-height: 1.45; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Neural Dot Image Camera</h1>
+  <p>Randomized point cloud + brightness-driven links. Bright parts of the image create more dots and stronger line structures, so the web itself helps reconstruct the image.</p>
+</header>
+
+<main>
+  <aside class="panel controls">
+    <div class="section">
+      <div class="section-title">Input</div>
+      <div class="button-row">
+        <button class="primary" id="startCamera">Start camera</button>
+        <button id="stopCamera" disabled>Stop</button>
+        <label class="file-label" for="upload">Upload image/video</label>
+        <input id="upload" type="file" accept="image/*,video/*">
+      </div>
+      <p class="hint">If camera access is blocked in this preview, upload an image or video instead.</p>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Look</div>
+
+      <div class="control">
+        <label for="accent">Dot / line tint</label>
+        <input id="accent" type="color" value="#b8e4ff">
+      </div>
+
+      <div class="control">
+        <label for="colorMode">Dot / line color</label>
+        <select id="colorMode">
+          <option value="tint" selected>Tint color</option>
+          <option value="source">Image color</option>
+        </select>
+      </div>
+
+      <div class="control">
+        <label for="background">Background</label>
+        <input id="background" type="color" value="#04070b">
+      </div>
+
+      <div class="control">
+        <label for="gap">Base spacing</label>
+        <span class="value" id="gapVal"></span>
+        <input id="gap" type="range" min="5" max="24" step="1" value="10">
+      </div>
+
+      <div class="control">
+        <label for="threshold">Brightness threshold</label>
+        <span class="value" id="thresholdVal"></span>
+        <input id="threshold" type="range" min="0" max="100" step="1" value="26">
+      </div>
+
+      <div class="control">
+        <label for="density">Point density</label>
+        <span class="value" id="densityVal"></span>
+        <input id="density" type="range" min="0.6" max="5.0" step="0.1" value="2.4">
+      </div>
+
+      <div class="control">
+        <label for="dotSize">Dot size</label>
+        <span class="value" id="dotSizeVal"></span>
+        <input id="dotSize" type="range" min="0.4" max="5.5" step="0.1" value="1.8">
+      </div>
+
+      <div class="control">
+        <label for="randomness">Randomness</label>
+        <span class="value" id="randomnessVal"></span>
+        <input id="randomness" type="range" min="0" max="100" step="1" value="78">
+      </div>
+
+      <div class="control">
+        <label for="lineDistance">Connection distance</label>
+        <span class="value" id="lineDistanceVal"></span>
+        <input id="lineDistance" type="range" min="6" max="100" step="1" value="30">
+      </div>
+
+      <div class="control">
+        <label for="neighbors">Max neighbors</label>
+        <span class="value" id="neighborsVal"></span>
+        <input id="neighbors" type="range" min="1" max="12" step="1" value="5">
+      </div>
+
+      <div class="control">
+        <label for="lineOpacity">Line strength</label>
+        <span class="value" id="lineOpacityVal"></span>
+        <input id="lineOpacity" type="range" min="0" max="100" step="1" value="72">
+      </div>
+
+      <div class="control">
+        <label for="contrast">Contrast</label>
+        <span class="value" id="contrastVal"></span>
+        <input id="contrast" type="range" min="50" max="220" step="1" value="128">
+      </div>
+
+      <label class="checkbox">
+        <input type="checkbox" id="invert">
+        Invert brightness mapping
+      </label>
+
+      <label class="checkbox">
+        <input type="checkbox" id="glow" checked>
+        Add subtle glow
+      </label>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Output</div>
+
+      <div class="control">
+        <label for="resolution">Max render width</label>
+        <select id="resolution">
+          <option value="640">640 px</option>
+          <option value="900" selected>900 px</option>
+          <option value="1200">1200 px</option>
+          <option value="1600">1600 px</option>
+        </select>
+      </div>
+
+      <div class="button-row">
+        <button id="renderOnce">Render frame</button>
+        <button id="savePng">Capture PNG</button>
+        <a id="download" class="download" aria-disabled="true">Download</a>
+      </div>
+
+      <p class="hint">Portrait starting point: spacing 8–12, density 2–3, line distance 24–36, line strength 60–80, randomness 65–85.</p>
+    </div>
+  </aside>
+
+  <section class="panel preview">
+    <div class="status">
+      <span id="statusText">Load an image/video or start the camera.</span>
+      <span class="pill" id="stats">0 dots · 0 links</span>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="output" width="900" height="600"></canvas>
+    </div>
+    <p class="mini">This version no longer treats the point layer as a visible grid. Each cell emits a random number of points based on local brightness, with stable pseudo-random placement so live video does not flicker badly. Bright regions naturally create denser, more connected structures.</p>
+  </section>
+</main>
+
+<video id="video" autoplay muted playsinline></video>
+<canvas id="source"></canvas>
+
+<script>
+(() => {
+  const els = {
+    startCamera: document.getElementById('startCamera'),
+    stopCamera: document.getElementById('stopCamera'),
+    upload: document.getElementById('upload'),
+    output: document.getElementById('output'),
+    source: document.getElementById('source'),
+    video: document.getElementById('video'),
+    statusText: document.getElementById('statusText'),
+    stats: document.getElementById('stats'),
+    download: document.getElementById('download'),
+    savePng: document.getElementById('savePng'),
+    renderOnce: document.getElementById('renderOnce'),
+    accent: document.getElementById('accent'),
+    colorMode: document.getElementById('colorMode'),
+    background: document.getElementById('background'),
+    gap: document.getElementById('gap'),
+    threshold: document.getElementById('threshold'),
+    density: document.getElementById('density'),
+    dotSize: document.getElementById('dotSize'),
+    randomness: document.getElementById('randomness'),
+    lineDistance: document.getElementById('lineDistance'),
+    neighbors: document.getElementById('neighbors'),
+    lineOpacity: document.getElementById('lineOpacity'),
+    contrast: document.getElementById('contrast'),
+    resolution: document.getElementById('resolution'),
+    invert: document.getElementById('invert'),
+    glow: document.getElementById('glow'),
+  };
+
+  const valueLabels = [
+    ['gap', ' px'],
+    ['threshold', '%'],
+    ['density', '×'],
+    ['dotSize', '×'],
+    ['randomness', '%'],
+    ['lineDistance', ' px'],
+    ['neighbors', ''],
+    ['lineOpacity', '%'],
+    ['contrast', '%']
+  ];
+
+  const ctx = els.output.getContext('2d', { alpha: false });
+  const sctx = els.source.getContext('2d', { willReadFrequently: true });
+
+  let stream = null;
+  let mode = 'empty';
+  let raf = null;
+  let uploadedElement = null;
+  let frameCount = 0;
+  let lastTime = performance.now();
+
+  function updateLabels() {
+    for (const [id, suffix] of valueLabels) {
+      document.getElementById(id + 'Val').textContent = `${els[id].value}${suffix}`;
+    }
+    document.documentElement.style.setProperty('--accent', els.accent.value);
+    render();
+  }
+
+  for (const [id] of valueLabels) {
+    els[id].addEventListener('input', updateLabels);
+  }
+  for (const id of ['accent', 'colorMode', 'background', 'resolution', 'invert', 'glow']) {
+    els[id].addEventListener('input', updateLabels);
+    els[id].addEventListener('change', updateLabels);
+  }
+
+  function hexToRgb(hex) {
+    const clean = hex.replace('#', '');
+    const num = parseInt(clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean, 16);
+    return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+  }
+
+  function setStatus(text) {
+    els.statusText.textContent = text;
+  }
+
+  function activeSource() {
+    if (mode === 'camera' && els.video.videoWidth && els.video.videoHeight) return els.video;
+    if (uploadedElement) {
+      if (uploadedElement.tagName === 'VIDEO' && !uploadedElement.videoWidth) return null;
+      if (uploadedElement.tagName === 'IMG' && !uploadedElement.naturalWidth) return null;
+      return uploadedElement;
+    }
+    return null;
+  }
+
+  function sourceSize(source) {
+    if (!source) return { w: 900, h: 600 };
+    if (source.tagName === 'VIDEO') return { w: source.videoWidth || 900, h: source.videoHeight || 600 };
+    return { w: source.naturalWidth || source.width || 900, h: source.naturalHeight || source.height || 600 };
+  }
+
+  function fitSize(w, h, maxW) {
+    const ratio = h / w || 2/3;
+    return { w: Math.max(1, Math.round(maxW)), h: Math.max(1, Math.round(maxW * ratio)) };
+  }
+
+  // Stable pseudo-random helpers. Same cell -> same random sequence -> less flicker in video.
+  function hash(n) {
+    return Math.sin(n) * 43758.5453123;
+  }
+  function rand01(a, b = 0, c = 0, d = 0) {
+    const v = hash(a * 12.9898 + b * 78.233 + c * 37.719 + d * 11.131);
+    return v - Math.floor(v);
+  }
+
+  function adjustedIntensity(rawBrightness) {
+    let v = rawBrightness;
+    if (els.invert.checked) v = 1 - v;
+    const contrast = Number(els.contrast.value) / 100;
+    v = ((v - 0.5) * contrast) + 0.5;
+    return Math.max(0, Math.min(1, v));
+  }
+
+  function sampleIntensityAt(data, width, height, x, y) {
+    const ix = Math.max(0, Math.min(width - 1, Math.round(x)));
+    const iy = Math.max(0, Math.min(height - 1, Math.round(y)));
+    const i = (iy * width + ix) * 4;
+    const r = data[i], g = data[i + 1], b = data[i + 2];
+    const brightness = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    return adjustedIntensity(brightness);
+  }
+
+  function sampleColorAt(data, width, height, x, y) {
+    const ix = Math.max(0, Math.min(width - 1, Math.round(x)));
+    const iy = Math.max(0, Math.min(height - 1, Math.round(y)));
+    const i = (iy * width + ix) * 4;
+    return { r: data[i], g: data[i + 1], b: data[i + 2] };
+  }
+
+  function rgba(color, alpha) {
+    return `rgba(${color.r},${color.g},${color.b},${alpha})`;
+  }
+
+  function collectPoints(imageData, width, height) {
+    const data = imageData.data;
+    const gap = Number(els.gap.value);
+    const threshold = Number(els.threshold.value) / 100;
+    const density = Number(els.density.value);
+    const randomness = Number(els.randomness.value) / 100;
+    const points = [];
+
+    const cols = Math.ceil(width / gap);
+    const rows = Math.ceil(height / gap);
+
+    for (let gy = 0; gy < rows; gy++) {
+      for (let gx = 0; gx < cols; gx++) {
+        const cx = gx * gap + gap * 0.5;
+        const cy = gy * gap + gap * 0.5;
+        const baseIntensity = sampleIntensityAt(data, width, height, cx, cy);
+
+        if (baseIntensity < threshold) continue;
+
+        const energy = Math.max(0, (baseIntensity - threshold) / Math.max(0.001, 1 - threshold));
+        // Brightness controls how many points a cell emits.
+        const spawnValue = energy * density + energy * energy * 1.2;
+        let count = Math.floor(spawnValue);
+        const frac = spawnValue - count;
+        if (rand01(gx, gy, 99) < frac) count += 1;
+
+        // Guarantee at least one point in sufficiently bright cells.
+        if (count === 0 && energy > 0.22) count = 1;
+
+        const maxPerCell = 5;
+        count = Math.min(maxPerCell, count);
+
+        for (let k = 0; k < count; k++) {
+          const rx = rand01(gx, gy, k, 1);
+          const ry = rand01(gx, gy, k, 2);
+
+          const spread = gap * (0.12 + randomness * 0.88);
+          const px = gx * gap + (gap - spread) * 0.5 + rx * spread;
+          const py = gy * gap + (gap - spread) * 0.5 + ry * spread;
+
+          const localIntensity = sampleIntensityAt(data, width, height, px, py);
+          if (localIntensity < threshold * 0.9) continue;
+
+          const localEnergy = Math.max(0, (localIntensity - threshold) / Math.max(0.001, 1 - threshold));
+          points.push({
+            x: px,
+            y: py,
+            i: localIntensity,
+            e: localEnergy,
+            color: sampleColorAt(data, width, height, px, py)
+          });
+        }
+      }
+    }
+    return points;
+  }
+
+  function drawGlow(points, tintColor, useSourceColor) {
+    if (!els.glow.checked) return;
+    for (const p of points) {
+      const color = useSourceColor ? p.color : tintColor;
+      const r = 3 + p.e * 10;
+      const alpha = 0.02 + p.e * 0.05;
+      const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, r);
+      grad.addColorStop(0, rgba(color, alpha));
+      grad.addColorStop(1, rgba(color, 0));
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  function drawLinks(points, tintColor, useSourceColor, sourceData, width, height) {
+    const maxDist = Number(els.lineDistance.value);
+    const maxNeighbors = Number(els.neighbors.value);
+    const strength = Number(els.lineOpacity.value) / 100;
+    if (maxDist <= 0 || points.length < 2) return 0;
+
+    const maxDistSq = maxDist * maxDist;
+    const cell = maxDist;
+    const buckets = new Map();
+    let links = 0;
+
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      const gx = Math.floor(p.x / cell);
+      const gy = Math.floor(p.y / cell);
+      const key = `${gx},${gy}`;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(i);
+    }
+
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      const gx = Math.floor(p.x / cell);
+      const gy = Math.floor(p.y / cell);
+      const candidates = [];
+
+      for (let oy = -1; oy <= 1; oy++) {
+        for (let ox = -1; ox <= 1; ox++) {
+          const bucket = buckets.get(`${gx + ox},${gy + oy}`);
+          if (!bucket) continue;
+          for (const j of bucket) {
+            if (j <= i) continue;
+            const q = points[j];
+            const dx = p.x - q.x;
+            const dy = p.y - q.y;
+            const dSq = dx * dx + dy * dy;
+            if (dSq <= maxDistSq) {
+              candidates.push({ j, dSq });
+            }
+          }
+        }
+      }
+
+      candidates.sort((a, b) => a.dSq - b.dSq);
+
+      let connected = 0;
+      const allowed = Math.max(1, Math.round(1 + p.e * (maxNeighbors - 1)));
+
+      for (const item of candidates) {
+        if (connected >= allowed) break;
+
+        const q = points[item.j];
+        const d = Math.sqrt(item.dSq);
+        const proximity = 1 - (d / maxDist);
+        const avgEnergy = (p.e + q.e) * 0.5;
+        const mx = (p.x + q.x) * 0.5;
+        const my = (p.y + q.y) * 0.5;
+        const midIntensity = sampleIntensityAt(sourceData, width, height, mx, my);
+        const pathEnergy = Math.max(avgEnergy, Math.max(0, midIntensity - 0.05));
+
+        let alpha = Math.pow(proximity, 1.2) * Math.pow(pathEnergy, 1.05) * strength * 1.15;
+        if (alpha < 0.03) continue;
+        alpha = Math.min(0.9, alpha);
+
+        ctx.lineWidth = 0.35 + avgEnergy * 1.35;
+        if (useSourceColor) {
+          const grad = ctx.createLinearGradient(p.x, p.y, q.x, q.y);
+          grad.addColorStop(0, rgba(p.color, alpha));
+          grad.addColorStop(1, rgba(q.color, alpha));
+          ctx.strokeStyle = grad;
+        } else {
+          ctx.strokeStyle = rgba(tintColor, alpha);
+        }
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(q.x, q.y);
+        ctx.stroke();
+
+        connected++;
+        links++;
+      }
+    }
+
+    return links;
+  }
+
+  function drawDots(points, tintColor, useSourceColor) {
+    const dotScale = Number(els.dotSize.value);
+    const gap = Number(els.gap.value);
+
+    for (const p of points) {
+      const color = useSourceColor ? p.color : tintColor;
+      const radius = Math.max(0.25, (0.22 + p.e * 0.95) * dotScale * Math.sqrt(gap / 9));
+      const alpha = Math.min(1, 0.18 + p.e * 0.88);
+
+      ctx.fillStyle = rgba(color, alpha);
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (!useSourceColor && radius > 1.4) {
+        ctx.fillStyle = `rgba(255,255,255,${Math.min(0.28, 0.08 + p.e * 0.18)})`;
+        ctx.beginPath();
+        ctx.arc(p.x - radius * 0.24, p.y - radius * 0.24, radius * 0.28, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  function drawPlaceholder(w, h) {
+    ctx.fillStyle = els.background.value;
+    ctx.fillRect(0, 0, w, h);
+
+    const color = hexToRgb(els.accent.value);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    ctx.globalCompositeOperation = 'lighter';
+
+    const points = [];
+    const n = 150;
+    const radius = Math.min(w, h) * 0.27;
+
+    for (let i = 0; i < n; i++) {
+      const t = i / n;
+      const a = t * Math.PI * 2 * 3.7;
+      const r = radius * (0.18 + 0.82 * rand01(i, 3));
+      points.push({
+        x: Math.cos(a) * r + (rand01(i, 5) - 0.5) * 60,
+        y: Math.sin(a) * r + (rand01(i, 7) - 0.5) * 60,
+        e: 0.2 + 0.8 * rand01(i, 11)
+      });
+    }
+
+    for (let i = 0; i < points.length; i++) {
+      const p = points[i];
+      for (let j = i + 1; j < Math.min(points.length, i + 20); j++) {
+        const q = points[j];
+        const dx = p.x - q.x, dy = p.y - q.y;
+        const d = Math.sqrt(dx*dx + dy*dy);
+        if (d < 58) {
+          const alpha = 0.11 * (1 - d / 58) * ((p.e + q.e) * 0.5);
+          ctx.strokeStyle = `rgba(${color.r},${color.g},${color.b},${alpha})`;
+          ctx.lineWidth = 0.7;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(q.x, q.y);
+          ctx.stroke();
+        }
+      }
+    }
+
+    for (const p of points) {
+      ctx.fillStyle = `rgba(${color.r},${color.g},${color.b},${0.35 + p.e * 0.45})`;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 1.0 + p.e * 2.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = 'rgba(230,237,243,.75)';
+    ctx.textAlign = 'center';
+    ctx.font = `${Math.max(14, Math.round(w / 52))}px system-ui, sans-serif`;
+    ctx.fillText('Start camera or upload an image/video', 0, Math.min(h * 0.39, 210));
+    ctx.restore();
+  }
+
+  function render() {
+    const source = activeSource();
+    const maxW = Number(els.resolution.value);
+    let drawW = maxW, drawH = Math.round(maxW * 2/3);
+
+    if (source) {
+      const { w, h } = sourceSize(source);
+      const fitted = fitSize(w, h, maxW);
+      drawW = fitted.w;
+      drawH = fitted.h;
+    }
+
+    if (els.output.width !== drawW || els.output.height !== drawH) {
+      els.output.width = drawW;
+      els.output.height = drawH;
+    }
+    if (els.source.width !== drawW || els.source.height !== drawH) {
+      els.source.width = drawW;
+      els.source.height = drawH;
+    }
+
+    ctx.fillStyle = els.background.value;
+    ctx.fillRect(0, 0, drawW, drawH);
+
+    if (!source) {
+      drawPlaceholder(drawW, drawH);
+      els.stats.textContent = '0 dots · 0 links';
+      return;
+    }
+
+    try {
+      sctx.drawImage(source, 0, 0, drawW, drawH);
+      const imageData = sctx.getImageData(0, 0, drawW, drawH);
+      const points = collectPoints(imageData, drawW, drawH);
+      const color = hexToRgb(els.accent.value);
+      const useSourceColor = els.colorMode.value === 'source';
+
+      ctx.globalCompositeOperation = 'lighter';
+      drawGlow(points, color, useSourceColor);
+      const links = drawLinks(points, color, useSourceColor, imageData.data, drawW, drawH);
+      drawDots(points, color, useSourceColor);
+      ctx.globalCompositeOperation = 'source-over';
+
+      els.stats.textContent = `${points.length.toLocaleString()} dots · ${links.toLocaleString()} links`;
+    } catch (err) {
+      setStatus(`Could not render this source: ${err.message}`);
+    }
+  }
+
+  async function startCamera() {
+    stopCamera();
+    uploadedElement = null;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false
+      });
+      els.video.srcObject = stream;
+      await els.video.play();
+      mode = 'camera';
+      els.startCamera.disabled = true;
+      els.stopCamera.disabled = false;
+      setStatus('Camera running. Rendering live.');
+      loop();
+    } catch (err) {
+      mode = 'empty';
+      setStatus(`Camera unavailable: ${err.message}. Try uploading a file.`);
+      render();
+    }
+  }
+
+  function stopCamera() {
+    if (stream) {
+      stream.getTracks().forEach(t => t.stop());
+      stream = null;
+    }
+    if (raf) cancelAnimationFrame(raf);
+    raf = null;
+    els.startCamera.disabled = false;
+    els.stopCamera.disabled = true;
+    if (mode === 'camera') {
+      mode = uploadedElement ? 'upload' : 'empty';
+      setStatus(uploadedElement ? 'Camera stopped. Using uploaded source.' : 'Camera stopped.');
+      render();
+    }
+  }
+
+  function loop() {
+    if (raf) cancelAnimationFrame(raf);
+    const tick = () => {
+      if (mode === 'camera' || (uploadedElement && uploadedElement.tagName === 'VIDEO' && !uploadedElement.paused)) {
+        render();
+        frameCount++;
+        const now = performance.now();
+        if (now - lastTime > 1000) {
+          const fps = Math.round(frameCount * 1000 / (now - lastTime));
+          if (mode === 'camera') setStatus(`Camera running. Rendering live at about ${fps} fps.`);
+          frameCount = 0;
+          lastTime = now;
+        }
+        raf = requestAnimationFrame(tick);
+      }
+    };
+    raf = requestAnimationFrame(tick);
+  }
+
+  function handleUpload(file) {
+    stopCamera();
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    mode = 'upload';
+
+    if (file.type.startsWith('video/')) {
+      const v = document.createElement('video');
+      v.muted = true;
+      v.loop = true;
+      v.playsInline = true;
+      v.controls = false;
+      v.src = url;
+      uploadedElement = v;
+      v.addEventListener('loadeddata', async () => {
+        try { await v.play(); } catch (e) {}
+        setStatus('Uploaded video loaded. Rendering live.');
+        loop();
+      }, { once: true });
+    } else {
+      const img = new Image();
+      img.onload = () => {
+        setStatus('Uploaded image loaded.');
+        render();
+      };
+      img.onerror = () => setStatus('Could not load that image.');
+      img.src = url;
+      uploadedElement = img;
+    }
+  }
+
+  function capturePng() {
+    render();
+    els.output.toBlob(blob => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      els.download.href = url;
+      els.download.download = `neural-dot-image-v2-${Date.now()}.png`;
+      els.download.setAttribute('aria-disabled', 'false');
+      els.download.textContent = 'Download PNG';
+      setStatus('PNG captured. Use the Download button.');
+    }, 'image/png');
+  }
+
+  els.startCamera.addEventListener('click', startCamera);
+  els.stopCamera.addEventListener('click', stopCamera);
+  els.upload.addEventListener('change', e => handleUpload(e.target.files[0]));
+  els.renderOnce.addEventListener('click', render);
+  els.savePng.addEventListener('click', capturePng);
+
+  updateLabels();
+  render();
+})();
+</script>
+</body>
+</html>
